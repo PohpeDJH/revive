@@ -47,3 +47,7 @@ func TestExportedMainPackage(t *testing.T) {
 func TestCommentVariations(t *testing.T) {
 	testRule(t, "exported_issue_1235", &rule.ExportedRule{}, &lint.RuleConfig{})
 }
+
+func TestExportedDetachedDocComment(t *testing.T) {
+	testRule(t, "exported_issue_1234", &rule.ExportedRule{}, &lint.RuleConfig{})
+}

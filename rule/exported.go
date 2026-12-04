@@ -1,9 +1,12 @@
 package rule
 
 import (
+	"bytes"
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -172,6 +175,13 @@ func (w *lintExported) lintFuncDoc(fn *ast.FuncDecl) {
 	case exportedGoDocStatusOK:
 		return // comment is fine
 	case exportedGoDocStatusMissing:
+		if fn.Doc == nil && w.hasDetachedFuncDoc(fn) {
+			w.addFailuref(fn, status.confidence(), lint.FailureCategoryComments,
+				"remove the blank line between the doc comment and exported %s %s", kind, name,
+			)
+			return
+		}
+
 		w.addFailuref(fn, status.confidence(), lint.FailureCategoryComments,
 			"exported %s %s should have comment or be unexported", kind, name,
 		)
@@ -182,6 +192,36 @@ func (w *lintExported) lintFuncDoc(fn *ast.FuncDecl) {
 	w.addFailuref(fn.Doc, status.confidence(), lint.FailureCategoryComments,
 		`comment on exported %s %s should be of the form "%s ..."%s`, kind, name, fn.Name.Name, status.correctionHint(firstCommentLine),
 	)
+}
+
+func (w *lintExported) hasDetachedFuncDoc(fn *ast.FuncDecl) bool {
+	comments := w.file.AST.Comments
+	i, _ := slices.BinarySearchFunc(comments, fn.Pos(), func(comment *ast.CommentGroup, pos token.Pos) int {
+		return cmp.Compare(comment.Pos(), pos)
+	})
+	if i == 0 {
+		return false
+	}
+
+	comment := comments[i-1]
+	src := w.file.Content()
+	start := w.file.ToPosition(comment.Pos()).Offset
+	lineStart := bytes.LastIndexByte(src[:start], '\n') + 1
+	if len(bytes.TrimSpace(src[lineStart:start])) != 0 {
+		return false // trailing comment on the previous declaration
+	}
+
+	end := w.file.ToPosition(comment.End()).Offset
+	last := comment.List[len(comment.List)-1]
+	if strings.HasPrefix(last.Text, "/*") {
+		// Comment.End uses the text with carriage returns removed by the parser.
+		offset := w.file.ToPosition(last.Pos()).Offset
+		end = offset + bytes.Index(src[offset:], []byte("*/")) + len("*/")
+	}
+	gap := src[end:w.file.ToPosition(fn.Pos()).Offset]
+	return bytes.Count(gap, []byte{'\n'}) == 2 &&
+		len(bytes.TrimSpace(gap)) == 0 &&
+		w.checkGoDocStatus(comment, fn.Name.Name) == exportedGoDocStatusOK
 }
 
 func (*lintExported) hasPrefixInsensitive(s, prefix string) bool {

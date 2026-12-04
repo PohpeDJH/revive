@@ -8,7 +8,7 @@ type T []int
 
 // Len by itself should get documented.
 
-func (t T) Len() int { return len(t) } // MATCH /exported method T.Len should have comment or be unexported/
+func (t T) Len() int { return len(t) } // MATCH /remove the blank line between the doc comment and exported method T.Len/
 
 // U is ...
 type U []int
